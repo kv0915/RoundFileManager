@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +75,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val PureBlack = Color(0xFF000000)
-private val SurfaceCard = Color(0xFF12161C)
+private val SurfaceCard = Color(0xFF151A22)
 private val BorderSubtle = Color(0xFF232B36)
 private val TextPrimary = Color(0xFFFFFFFF)
 private val TextSecondary = Color(0xFF9AA5B4)
@@ -112,16 +113,16 @@ fun RoundFileManagerScreen(
     var deleteConfirmEntry by remember { mutableStateOf<FileEntry?>(null) }
     var detailsEntry by remember { mutableStateOf<FileEntry?>(null) }
 
-    BackHandler(
-        enabled = lanUrl != null ||
-            textViewerEntry != null ||
-            imageViewerState != null ||
-            menuEntry != null ||
-            renameEntry != null ||
-            deleteConfirmEntry != null ||
-            detailsEntry != null ||
-            canGoBack
-    ) {
+    val canHandleBack = lanUrl != null ||
+        textViewerEntry != null ||
+        imageViewerState != null ||
+        menuEntry != null ||
+        renameEntry != null ||
+        deleteConfirmEntry != null ||
+        detailsEntry != null ||
+        canGoBack
+
+    val handleBack: () -> Unit = {
         when {
             renameEntry != null -> renameEntry = null
             deleteConfirmEntry != null -> deleteConfirmEntry = null
@@ -134,10 +135,45 @@ fun RoundFileManagerScreen(
         }
     }
 
+    BackHandler(enabled = canHandleBack) {
+        handleBack()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(PureBlack)
+            .pointerInput(canHandleBack) {
+                if (!canHandleBack) return@pointerInput
+                val edgeThresholdPx = 44.dp.toPx()
+                val triggerDistancePx = 56.dp.toPx()
+                var startedFromLeftEdge = false
+                var totalDragX = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        startedFromLeftEdge = offset.x <= edgeThresholdPx
+                        totalDragX = 0f
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        if (startedFromLeftEdge) {
+                            totalDragX += dragAmount
+                            if (totalDragX >= triggerDistancePx) {
+                                startedFromLeftEdge = false
+                                handleBack()
+                            }
+                            change.consume()
+                        }
+                    },
+                    onDragEnd = {
+                        startedFromLeftEdge = false
+                        totalDragX = 0f
+                    },
+                    onDragCancel = {
+                        startedFromLeftEdge = false
+                        totalDragX = 0f
+                    }
+                )
+            }
     ) {
         val listState = rememberLazyListState()
         val focusRequester = remember { FocusRequester() }
@@ -262,7 +298,6 @@ fun RoundFileManagerScreen(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
                             .background(SurfaceCard, ItemShape)
-                            .border(1.dp, BorderSubtle, ItemShape)
                             .combinedClickable(
                                 onClick = {
                                     when {
@@ -425,18 +460,19 @@ fun RoundFileManagerScreen(
 @Composable
 private fun TextReaderOverlay(entry: FileEntry, onClose: () -> Unit) {
     val context = LocalContext.current
-    var lines by remember(entry) { mutableStateOf<List<String>?>(null) }
+    var chunks by remember(entry) { mutableStateOf<List<String>?>(null) }
     val errorMsg = stringResource(R.string.read_error)
 
     LaunchedEffect(entry) {
-        lines = withContext(Dispatchers.IO) {
+        chunks = withContext(Dispatchers.IO) {
             try {
                 val uri = entry.contentUri
-                if (uri != null) {
-                    FileUtils.readTextPreviewLines(context, uri, maxLines = 500)
+                val rawLines = if (uri != null) {
+                    FileUtils.readTextPreviewLines(context, uri, maxLines = 600)
                 } else {
-                    FileUtils.readTextPreviewLines(entry.file, maxLines = 500)
+                    FileUtils.readTextPreviewLines(entry.file, maxLines = 600)
                 }
+                rawLines.chunked(12).map { it.joinToString("\n") }
             } catch (_: Exception) {
                 listOf(errorMsg)
             }
@@ -459,6 +495,7 @@ private fun TextReaderOverlay(entry: FileEntry, onClose: () -> Unit) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = 48.dp, bottom = 48.dp, start = 20.dp, end = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .onRotaryScrollEvent { event ->
@@ -468,7 +505,7 @@ private fun TextReaderOverlay(entry: FileEntry, onClose: () -> Unit) {
                 .focusRequester(focusRequester)
                 .focusable()
         ) {
-            item {
+            item(key = "title") {
                 Text(
                     text = entry.name,
                     color = AccentBlue,
@@ -476,36 +513,55 @@ private fun TextReaderOverlay(entry: FileEntry, onClose: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 10.dp)
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
-            val contentLines = lines
-            if (contentLines == null) {
-                item {
+            val contentChunks = chunks
+            if (contentChunks == null) {
+                item(key = "loading") {
                     Text(text = "...", color = TextSecondary, fontSize = 16.sp)
                 }
             } else {
-                items(contentLines) { line ->
+                items(contentChunks) { block ->
                     Text(
-                        text = line,
+                        text = block,
                         color = TextPrimary,
-                        fontSize = 16.sp,
-                        lineHeight = 22.sp,
-                        fontFamily = FontFamily.Monospace
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp
                     )
                 }
             }
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    CenteredPillButton(
-                        text = stringResource(R.string.back),
-                        onClick = onClose
-                    )
-                }
+        }
+
+        // Fixed centered top Back pill so user can always exit immediately
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, start = 52.dp, end = 52.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .background(PureBlack.copy(alpha = 0.90f), RoundedCornerShape(18.dp))
+                    .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+                    .clickable { onClose() }
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "‹",
+                    color = AccentBlue,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.back),
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
@@ -533,6 +589,7 @@ private fun ImageViewerOverlay(
     ) {
         HorizontalPager(
             state = pagerState,
+            beyondBoundsPageCount = 1,
             userScrollEnabled = !isCurrentZoomed,
             key = { idx -> images[idx].contentUri?.toString() ?: images[idx].file.absolutePath },
             modifier = Modifier.fillMaxSize()
@@ -569,11 +626,13 @@ private fun ZoomableImagePage(
         isLoading = true
         bitmap = withContext(Dispatchers.IO) {
             val uri = entry.contentUri
-            if (uri != null) {
-                FileUtils.decodeSampledBitmap(context, uri, maxDim = 1024)
+            val decoded = if (uri != null) {
+                FileUtils.decodeSampledBitmap(context, uri, maxDim = 720)
             } else {
-                FileUtils.decodeSampledBitmap(entry.file, maxDim = 1024)
+                FileUtils.decodeSampledBitmap(entry.file, maxDim = 720)
             }
+            decoded?.prepareToDraw()
+            decoded
         }
         isLoading = false
     }

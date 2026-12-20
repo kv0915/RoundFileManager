@@ -9,6 +9,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +31,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -33,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,10 +50,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +72,6 @@ import com.kv0915.roundfilemanager.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private val PureBlack = Color(0xFF000000)
 private val SurfaceCard = Color(0xFF12161C)
@@ -70,38 +82,40 @@ private val AccentBlue = Color(0xFF81D4FA)
 private val AccentBlueBg = Color(0xFF132A3E)
 private val DangerRed = Color(0xFFE57373)
 private val DangerRedBg = Color(0xFF2D1414)
+private val ItemShape = RoundedCornerShape(26.dp)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RoundFileManagerScreen(
-    currentDir: File,
-    rootDir: File,
+    currentTitle: String,
+    canGoBack: Boolean,
     entries: List<FileEntry>,
-    hasAllAccess: Boolean,
+    hasUsableAccess: Boolean,
+    hasManageAllFiles: Boolean,
+    isSafMode: Boolean,
     lanUrl: String?,
-    onNavigateInto: (File) -> Unit,
+    onNavigateInto: (FileEntry) -> Unit,
     onNavigateUp: () -> Unit,
     onRequestAllFilesAccess: () -> Unit,
-    onOpenApk: (File) -> Unit,
+    onOpenSafPicker: () -> Unit,
+    onOpenApk: (FileEntry) -> Unit,
+    onOpenWithSystem: (FileEntry) -> Unit,
     onDeleteEntry: (FileEntry) -> Unit,
     onRenameEntry: (FileEntry, String) -> Unit,
     onStartLanServer: () -> Unit,
-    onStopLanServer: () -> Unit,
-    onShowMessage: (String) -> Unit
+    onStopLanServer: () -> Unit
 ) {
-    var textViewerFile by remember { mutableStateOf<File?>(null) }
-    var imageViewerFile by remember { mutableStateOf<File?>(null) }
+    var textViewerEntry by remember { mutableStateOf<FileEntry?>(null) }
+    var imageViewerState by remember { mutableStateOf<Pair<List<FileEntry>, Int>?>(null) }
     var menuEntry by remember { mutableStateOf<FileEntry?>(null) }
     var renameEntry by remember { mutableStateOf<FileEntry?>(null) }
     var deleteConfirmEntry by remember { mutableStateOf<FileEntry?>(null) }
     var detailsEntry by remember { mutableStateOf<FileEntry?>(null) }
 
-    val canGoBack = currentDir.canonicalPath != rootDir.canonicalPath
-
     BackHandler(
         enabled = lanUrl != null ||
-            textViewerFile != null ||
-            imageViewerFile != null ||
+            textViewerEntry != null ||
+            imageViewerState != null ||
             menuEntry != null ||
             renameEntry != null ||
             deleteConfirmEntry != null ||
@@ -113,8 +127,8 @@ fun RoundFileManagerScreen(
             deleteConfirmEntry != null -> deleteConfirmEntry = null
             detailsEntry != null -> detailsEntry = null
             menuEntry != null -> menuEntry = null
-            textViewerFile != null -> textViewerFile = null
-            imageViewerFile != null -> imageViewerFile = null
+            textViewerEntry != null -> textViewerEntry = null
+            imageViewerState != null -> imageViewerState = null
             lanUrl != null -> onStopLanServer()
             canGoBack -> onNavigateUp()
         }
@@ -129,12 +143,14 @@ fun RoundFileManagerScreen(
         val focusRequester = remember { FocusRequester() }
         val coroutineScope = rememberCoroutineScope()
 
-        LaunchedEffect(currentDir) {
+        LaunchedEffect(currentTitle) {
             listState.scrollToItem(0)
             focusRequester.requestFocus()
         }
 
-        val unsupportedMsg = stringResource(R.string.unsupported_file)
+        val imageEntries = remember(entries) {
+            entries.filter { !it.isDirectory && FileUtils.isImageFile(it.extension) }
+        }
 
         LazyColumn(
             state = listState,
@@ -152,7 +168,6 @@ fun RoundFileManagerScreen(
                 .focusRequester(focusRequester)
                 .focusable()
         ) {
-            // Prominent LAN Transfer button at top of home screen
             item(key = "lan_transfer_btn") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -161,8 +176,7 @@ fun RoundFileManagerScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(AccentBlueBg)
+                        .background(AccentBlueBg, RoundedCornerShape(24.dp))
                         .border(1.dp, AccentBlue.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
                         .clickable { onStartLanServer() }
                         .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -180,15 +194,14 @@ fun RoundFileManagerScreen(
                 }
             }
 
-            if (!hasAllAccess) {
+            if (!hasUsableAccess && !isSafMode) {
                 item(key = "fallback_banner") {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(SurfaceCard)
+                            .background(SurfaceCard, RoundedCornerShape(18.dp))
                             .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
                             .clickable { onRequestAllFilesAccess() }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -212,31 +225,58 @@ fun RoundFileManagerScreen(
 
             if (entries.isEmpty()) {
                 item(key = "empty_state") {
-                    Text(
-                        text = stringResource(R.string.empty_folder),
-                        color = TextSecondary,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(vertical = 24.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(vertical = 18.dp, horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = if (!hasManageAllFiles && !isSafMode) {
+                                stringResource(R.string.scoped_empty_hint)
+                            } else {
+                                stringResource(R.string.empty_folder)
+                            },
+                            color = TextSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        if (!hasManageAllFiles && !isSafMode) {
+                            CenteredPillButton(
+                                text = stringResource(R.string.saf_open_folder),
+                                textColor = AccentBlue,
+                                bgColor = AccentBlueBg,
+                                borderColor = AccentBlue.copy(alpha = 0.5f),
+                                onClick = onOpenSafPicker
+                            )
+                        }
+                    }
                 }
             } else {
-                items(entries, key = { it.file.absolutePath }) { entry ->
+                items(
+                    items = entries,
+                    key = { it.contentUri?.toString() ?: it.file.absolutePath }
+                ) { entry ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(SurfaceCard)
-                            .border(1.dp, BorderSubtle, RoundedCornerShape(26.dp))
+                            .background(SurfaceCard, ItemShape)
+                            .border(1.dp, BorderSubtle, ItemShape)
                             .combinedClickable(
                                 onClick = {
                                     when {
-                                        entry.isDirectory -> onNavigateInto(entry.file)
-                                        FileUtils.isTextFile(entry.extension) -> textViewerFile = entry.file
-                                        FileUtils.isImageFile(entry.extension) -> imageViewerFile = entry.file
-                                        FileUtils.isApkFile(entry.extension) -> onOpenApk(entry.file)
-                                        else -> onShowMessage(unsupportedMsg)
+                                        entry.isDirectory -> onNavigateInto(entry)
+                                        FileUtils.isTextFile(entry.extension) -> textViewerEntry = entry
+                                        FileUtils.isImageFile(entry.extension) -> {
+                                            val idx = imageEntries.indexOfFirst {
+                                                (it.contentUri ?: it.file.absolutePath) ==
+                                                    (entry.contentUri ?: entry.file.absolutePath)
+                                            }.coerceAtLeast(0)
+                                            imageViewerState = imageEntries to idx
+                                        }
+                                        FileUtils.isApkFile(entry.extension) -> onOpenApk(entry)
+                                        else -> onOpenWithSystem(entry)
                                     }
                                 },
                                 onLongClick = { menuEntry = entry }
@@ -258,9 +298,9 @@ fun RoundFileManagerScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (!entry.isDirectory) {
+                            if (!entry.isDirectory && entry.sizeLabel.isNotEmpty()) {
                                 Text(
-                                    text = FileUtils.formatFileSize(entry.sizeBytes),
+                                    text = entry.sizeLabel,
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1
@@ -273,12 +313,6 @@ fun RoundFileManagerScreen(
         }
 
         // Centered top header (never in corners) showing short dir name + back button
-        val shortDirName = if (currentDir.canonicalPath == rootDir.canonicalPath) {
-            if (hasAllAccess) "SDCard" else "Download"
-        } else {
-            currentDir.name
-        }
-
         Box(
             contentAlignment = Alignment.TopCenter,
             modifier = Modifier
@@ -289,8 +323,7 @@ fun RoundFileManagerScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(PureBlack.copy(alpha = 0.88f))
+                    .background(PureBlack.copy(alpha = 0.88f), RoundedCornerShape(18.dp))
                     .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
                     .then(
                         if (canGoBack) Modifier.clickable { onNavigateUp() } else Modifier
@@ -307,7 +340,7 @@ fun RoundFileManagerScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 Text(
-                    text = shortDirName,
+                    text = currentTitle,
                     color = TextPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -317,23 +350,21 @@ fun RoundFileManagerScreen(
             }
         }
 
-        // Built-in Text Reader
-        textViewerFile?.let { file ->
+        textViewerEntry?.let { entry ->
             TextReaderOverlay(
-                file = file,
-                onClose = { textViewerFile = null }
+                entry = entry,
+                onClose = { textViewerEntry = null }
             )
         }
 
-        // Built-in Fullscreen Image Viewer
-        imageViewerFile?.let { file ->
+        imageViewerState?.let { (images, startIndex) ->
             ImageViewerOverlay(
-                file = file,
-                onClose = { imageViewerFile = null }
+                images = images,
+                initialIndex = startIndex,
+                onClose = { imageViewerState = null }
             )
         }
 
-        // Long-press centered action menu
         menuEntry?.let { entry ->
             ActionMenuOverlay(
                 entry = entry,
@@ -353,7 +384,6 @@ fun RoundFileManagerScreen(
             )
         }
 
-        // Rename dialog
         renameEntry?.let { entry ->
             RenameOverlay(
                 entry = entry,
@@ -365,7 +395,6 @@ fun RoundFileManagerScreen(
             )
         }
 
-        // Delete confirm dialog
         deleteConfirmEntry?.let { entry ->
             DeleteConfirmOverlay(
                 entry = entry,
@@ -377,7 +406,6 @@ fun RoundFileManagerScreen(
             )
         }
 
-        // Details dialog
         detailsEntry?.let { entry ->
             DetailsOverlay(
                 entry = entry,
@@ -385,7 +413,6 @@ fun RoundFileManagerScreen(
             )
         }
 
-        // LAN Server overlay
         lanUrl?.let { url ->
             LanServerOverlay(
                 url = url,
@@ -396,14 +423,20 @@ fun RoundFileManagerScreen(
 }
 
 @Composable
-private fun TextReaderOverlay(file: File, onClose: () -> Unit) {
-    var lines by remember(file) { mutableStateOf<List<String>?>(null) }
+private fun TextReaderOverlay(entry: FileEntry, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var lines by remember(entry) { mutableStateOf<List<String>?>(null) }
     val errorMsg = stringResource(R.string.read_error)
 
-    LaunchedEffect(file) {
+    LaunchedEffect(entry) {
         lines = withContext(Dispatchers.IO) {
             try {
-                file.readLines().take(2000)
+                val uri = entry.contentUri
+                if (uri != null) {
+                    FileUtils.readTextPreviewLines(context, uri, maxLines = 500)
+                } else {
+                    FileUtils.readTextPreviewLines(entry.file, maxLines = 500)
+                }
             } catch (_: Exception) {
                 listOf(errorMsg)
             }
@@ -437,7 +470,7 @@ private fun TextReaderOverlay(file: File, onClose: () -> Unit) {
         ) {
             item {
                 Text(
-                    text = file.name,
+                    text = entry.name,
                     color = AccentBlue,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -478,49 +511,162 @@ private fun TextReaderOverlay(file: File, onClose: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ImageViewerOverlay(file: File, onClose: () -> Unit) {
-    var bitmap by remember(file) { mutableStateOf<Bitmap?>(null) }
+private fun ImageViewerOverlay(
+    images: List<FileEntry>,
+    initialIndex: Int,
+    onClose: () -> Unit
+) {
+    if (images.isEmpty()) {
+        onClose()
+        return
+    }
+    val safeInitial = initialIndex.coerceIn(0, images.lastIndex)
+    val pagerState = rememberPagerState(initialPage = safeInitial) { images.size }
+    var isCurrentZoomed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(file) {
-        bitmap = withContext(Dispatchers.IO) {
-            FileUtils.decodeSampledBitmap(file, maxDim = 900)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureBlack)
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = !isCurrentZoomed,
+            key = { idx -> images[idx].contentUri?.toString() ?: images[idx].file.absolutePath },
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            val entry = images[page]
+            ZoomableImagePage(
+                entry = entry,
+                isActivePage = page == pagerState.currentPage,
+                onZoomChanged = { zoomed ->
+                    if (page == pagerState.currentPage) {
+                        isCurrentZoomed = zoomed
+                    }
+                },
+                onSingleTap = onClose
+            )
         }
+    }
+}
+
+@Composable
+private fun ZoomableImagePage(
+    entry: FileEntry,
+    isActivePage: Boolean,
+    onZoomChanged: (Boolean) -> Unit,
+    onSingleTap: () -> Unit
+) {
+    val context = LocalContext.current
+    var bitmap by remember(entry) { mutableStateOf<Bitmap?>(null) }
+    var isLoading by remember(entry) { mutableStateOf(true) }
+    var scale by remember(entry) { mutableFloatStateOf(1f) }
+    var offset by remember(entry) { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(entry) {
+        isLoading = true
+        bitmap = withContext(Dispatchers.IO) {
+            val uri = entry.contentUri
+            if (uri != null) {
+                FileUtils.decodeSampledBitmap(context, uri, maxDim = 1024)
+            } else {
+                FileUtils.decodeSampledBitmap(entry.file, maxDim = 1024)
+            }
+        }
+        isLoading = false
+    }
+
+    LaunchedEffect(isActivePage) {
+        if (!isActivePage) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+        onZoomChanged(scale > 1.05f)
     }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(PureBlack)
-            .clickable { onClose() }
+            .pointerInput(entry) {
+                detectTapGestures(
+                    onTap = {
+                        if (scale <= 1.05f) {
+                            onSingleTap()
+                        } else {
+                            scale = 1f
+                            offset = Offset.Zero
+                            onZoomChanged(false)
+                        }
+                    },
+                    onDoubleTap = {
+                        if (scale > 1.05f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                            onZoomChanged(false)
+                        } else {
+                            scale = 2.5f
+                            onZoomChanged(true)
+                        }
+                    }
+                )
+            }
+            .pointerInput(entry) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pointerCount = event.changes.count { it.pressed }
+                        if (pointerCount >= 2 || scale > 1.05f) {
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            val newScale = (scale * zoomChange).coerceIn(1f, 5f)
+                            if (newScale <= 1.05f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                                onZoomChanged(false)
+                            } else {
+                                scale = newScale
+                                val maxOffsetX = size.width * (newScale - 1f) / 2f
+                                val maxOffsetY = size.height * (newScale - 1f) / 2f
+                                offset = Offset(
+                                    x = (offset.x + panChange.x).coerceIn(-maxOffsetX, maxOffsetX),
+                                    y = (offset.y + panChange.y).coerceIn(-maxOffsetY, maxOffsetY)
+                                )
+                                onZoomChanged(true)
+                            }
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
     ) {
         val bmp = bitmap
-        if (bmp != null) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = file.name,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.read_error),
-                color = TextSecondary,
-                fontSize = 14.sp
-            )
-        }
-
-        Box(
-            contentAlignment = Alignment.BottomCenter,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = 14.dp)
-        ) {
-            CenteredPillButton(
-                text = stringResource(R.string.back),
-                onClick = onClose
-            )
+        when {
+            bmp != null -> {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = entry.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offset.x,
+                            translationY = offset.y
+                        )
+                )
+            }
+            !isLoading -> {
+                Text(
+                    text = stringResource(R.string.read_error),
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            }
         }
     }
 }
@@ -712,9 +858,9 @@ private fun DetailsOverlay(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (!entry.isDirectory) {
+            if (!entry.isDirectory && entry.sizeLabel.isNotEmpty()) {
                 Text(
-                    text = FileUtils.formatFileSize(entry.sizeBytes),
+                    text = entry.sizeLabel,
                     color = TextPrimary,
                     fontSize = 13.sp
                 )
@@ -725,7 +871,7 @@ private fun DetailsOverlay(
                 fontSize = 12.sp
             )
             Text(
-                text = entry.file.absolutePath,
+                text = entry.contentUri?.toString() ?: entry.file.absolutePath,
                 color = TextSecondary,
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,
@@ -801,7 +947,7 @@ private fun CenteredPillButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .widthIn(min = 120.dp, max = 200.dp)
+            .widthIn(min = 120.dp, max = 220.dp)
             .defaultMinSize(minHeight = 46.dp)
             .clip(RoundedCornerShape(23.dp))
             .background(bgColor)

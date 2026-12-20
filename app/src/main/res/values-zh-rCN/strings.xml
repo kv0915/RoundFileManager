@@ -22,4 +22,6 @@
     <string name="unsupported_file">暂不支持打开此类型文件</string>
     <string name="all_files_rom_fallback">手表系统未开放全部文件页，已打开应用详情</string>
     <string name="storage_rom_limited">受手表系统限制，当前仅可浏览 Download</string>
+    <string name="saf_open_folder">使用系统选择器打开目录</string>
+    <string name="scoped_empty_hint">未检测到媒体文件\n未获全部文件权限时系统会隐藏 .txt/.epub</string>
 </resources>

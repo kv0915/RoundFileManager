@@ -22,4 +22,6 @@
     <string name="unsupported_file">Unsupported file type</string>
     <string name="all_files_rom_fallback">System blocked All-Files settings; opened App Info</string>
     <string name="storage_rom_limited">Restricted by watch system; using Download folder</string>
+    <string name="saf_open_folder">Open Folder via System Picker</string>
+    <string name="scoped_empty_hint">No media files visible.\nSystem restricts .txt/.epub without All-Files access.</string>
 </resources>

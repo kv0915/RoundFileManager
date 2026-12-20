@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
 
         if (!hasAllAccess && !triedInitialPermissionPrompt) {
             triedInitialPermissionPrompt = true
-            requestAllFilesAccessSafely()
+            requestAllFilesAccessSafely(isUserInitiated = false)
         }
 
         setContent {
@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                         entries = FileUtils.listDirectory(parent)
                     }
                 },
-                onRequestAllFilesAccess = { requestAllFilesAccessSafely() },
+                onRequestAllFilesAccess = { requestAllFilesAccessSafely(isUserInitiated = true) },
                 onOpenApk = { apkFile ->
                     if (!FileUtils.installApk(this, apkFile)) {
                         showToast(getString(R.string.install_apk_error))
@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshStorageState() {
-        val granted = FileUtils.hasAllFilesAccess()
+        val granted = FileUtils.hasUsableStorageAccess(this)
         val newRoot = FileUtils.getDefaultRootDir(granted)
         val rootChanged = newRoot.canonicalPath != rootDir.canonicalPath
         hasAllAccess = granted
@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
         entries = FileUtils.listDirectory(currentDir)
     }
 
-    private fun requestAllFilesAccessSafely() {
+    private fun requestAllFilesAccessSafely(isUserInitiated: Boolean = true) {
         try {
             val intent = Intent(
                 Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
             startActivity(intent)
             return
         } catch (_: Exception) {
-            // Some watch ROMs do not have per-app all-files access settings screen
+            // Some watch ROMs do not export per-app all-files access settings screen
         }
 
         try {
@@ -121,18 +121,34 @@ class MainActivity : ComponentActivity() {
             startActivity(fallbackIntent)
             return
         } catch (_: Exception) {
-            // Fall back to legacy runtime storage permission + /sdcard/Download
+            // Some watch ROMs do not export general all-files access settings screen
         }
 
-        try {
-            legacyPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (!FileUtils.hasLegacyStoragePermission(this)) {
+            try {
+                legacyPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    )
                 )
-            )
-        } catch (_: Exception) {
-            // Stay safely in /sdcard/Download fallback mode
+                return
+            } catch (_: Exception) {
+                // Fall through to app details
+            }
+        }
+
+        if (isUserInitiated) {
+            try {
+                val detailsIntent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(detailsIntent)
+                showToast(getString(R.string.all_files_rom_fallback))
+            } catch (_: Exception) {
+                showToast(getString(R.string.storage_rom_limited))
+            }
         }
     }
 

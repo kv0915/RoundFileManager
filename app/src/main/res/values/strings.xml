@@ -20,4 +20,6 @@
     <string name="install_apk_error">Cannot launch APK installer</string>
     <string name="read_error">Cannot read file</string>
     <string name="unsupported_file">Unsupported file type</string>
+    <string name="all_files_rom_fallback">System blocked All-Files settings; opened App Info</string>
+    <string name="storage_rom_limited">Restricted by watch system; using Download folder</string>
 </resources>

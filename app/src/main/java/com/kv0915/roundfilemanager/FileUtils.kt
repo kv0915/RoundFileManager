@@ -1,10 +1,13 @@
 package com.kv0915.roundfilemanager
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Environment
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import java.net.Inet4Address
@@ -30,6 +33,20 @@ object FileUtils {
         return Environment.isExternalStorageManager()
     }
 
+    fun hasLegacyStoragePermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun hasUsableStorageAccess(context: Context): Boolean {
+        if (hasAllFilesAccess()) return true
+        if (!hasLegacyStoragePermission(context)) return false
+        val ext = Environment.getExternalStorageDirectory()
+        return ext.exists() && ext.canRead() && ext.listFiles() != null
+    }
+
     fun getDownloadDir(): File {
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         if (!dir.exists()) {
@@ -38,10 +55,10 @@ object FileUtils {
         return dir
     }
 
-    fun getDefaultRootDir(hasAllAccess: Boolean): File {
-        if (hasAllAccess) {
+    fun getDefaultRootDir(hasAccess: Boolean): File {
+        if (hasAccess) {
             val ext = Environment.getExternalStorageDirectory()
-            if (ext.exists() && ext.canRead()) {
+            if (ext.exists() && ext.canRead() && ext.listFiles() != null) {
                 return ext
             }
         }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">圆屏文件</string>
+    <string name="lan_transfer">局域网传文件</string>
+    <string name="back">返回</string>
+    <string name="grant_access">授权全部文件访问</string>
+    <string name="fallback_notice">降级模式：仅浏览 Download</string>
+    <string name="empty_folder">空文件夹</string>
+    <string name="rename">重命名</string>
+    <string name="delete">删除</string>
+    <string name="details">详情</string>
+    <string name="cancel">取消</string>
+    <string name="confirm">确认</string>
+    <string name="delete_confirm_msg">确定要永久删除该项吗？</string>
+    <string name="rename_hint">输入新名称</string>
+    <string name="stop_server">停止服务</string>
+    <string name="lan_server_running">电脑/手机浏览器访问</string>
+    <string name="lan_upload_hint">上传文件将保存至 Download</string>
+    <string name="no_wifi_ip">未检测到局域网 IP</string>
+    <string name="install_apk_error">无法调起系统安装器</string>
+    <string name="read_error">无法读取文件内容</string>
+    <string name="unsupported_file">暂不支持打开此类型文件</string>
+</resources>

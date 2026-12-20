@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Grounding shadow under folder -->
+    <path
+        android:fillAlpha="0.38"
+        android:fillColor="#FF000000"
+        android:pathData="M31,75.5 L77,75.5 C79.5,75.5 81,77.2 81,79 C81,80.8 79.5,82 77,82 L31,82 C28.5,82 27,80.8 27,79 C27,77.2 28.5,75.5 31,75.5 Z" />
+
+    <!-- Back folder body with geometric top-left tab -->
+    <path android:pathData="M31,32 L45.5,32 C47,32 48.2,32.7 49.1,33.9 L51.8,37.2 C52.5,38 53.4,38.4 54.4,38.4 L77,38.4 C79.2,38.4 81,40.2 81,42.4 L81,73 C81,75.2 79.2,77 77,77 L31,77 C28.8,77 27,75.2 27,73 L27,36 C27,33.8 28.8,32 31,32 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="77"
+                android:startX="54"
+                android:startY="32"
+                android:type="linear">
+                <item
+                    android:color="#FF47576D"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF313D4E"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle top highlight on back tab -->
+    <path
+        android:fillAlpha="0.35"
+        android:fillColor="#FFA9BED6"
+        android:pathData="M31,32 L45.5,32 C47,32 48.2,32.7 49.1,33.9 L50.1,35.1 L48.5,34.4 C47.7,33.5 46.7,33 45.5,33 L31,33 C29.3,33 28,34.3 28,36 L28,37 C28,34.2 29.3,32 31,32 Z" />
+
+    <!-- Inner document sheet peeking out -->
+    <path android:pathData="M34.5,39.5 L73.5,39.5 C74.9,39.5 76,40.6 76,42 L76,52 L32,52 L32,42 C32,40.6 33.1,39.5 34.5,39.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="52"
+                android:startX="54"
+                android:startY="39.5"
+                android:type="linear">
+                <item
+                    android:color="#FFE6EEF6"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFC8D4E2"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Minimalist document lines -->
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="#FF7A8EA6"
+        android:pathData="M37,43.2 L55,43.2 C55.6,43.2 56,43.6 56,44.2 C56,44.8 55.6,45.2 55,45.2 L37,45.2 C36.4,45.2 36,44.8 36,44.2 C36,43.6 36.4,43.2 37,43.2 Z" />
+
+    <!-- Shadow strip between document and front flap -->
+    <path
+        android:fillAlpha="0.28"
+        android:fillColor="#FF0D1117"
+        android:pathData="M27,45.2 L81,45.2 L81,48 L27,48 Z" />
+
+    <!-- Front folded folder flap (titanium silver / ice-blue) -->
+    <path android:pathData="M30.5,46 L77.5,46 C79.4,46 81,47.6 81,49.5 L81,73 C81,75.2 79.2,77 77,77 L31,77 C28.8,77 27,75.2 27,73 L27,49.5 C27,47.6 28.6,46 30.5,46 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="64"
+                android:endY="77"
+                android:startX="44"
+                android:startY="46"
+                android:type="linear">
+                <item
+                    android:color="#FF8399B2"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF657B94"
+                    android:offset="0.52" />
+                <item
+                    android:color="#FF4C5F75"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp 1dp top-edge specular highlight on front flap -->
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="#FFCFE0F2"
+        android:pathData="M30.5,46 L77.5,46 C79.2,46 80.6,47.2 80.9,48.8 C80.4,47.8 79,47 77.5,47 L30.5,47 C29,47 27.6,47.8 27.1,48.8 C27.4,47.2 28.8,46 30.5,46 Z" />
+
+    <!-- Subtle geometric fold crease / tactile grip bar -->
+    <path
+        android:fillAlpha="0.35"
+        android:fillColor="#FF25303D"
+        android:pathData="M47,60.2 L61,60.2 C61.8,60.2 62.5,60.9 62.5,61.7 C62.5,62.5 61.8,63.2 61,63.2 L47,63.2 C46.2,63.2 45.5,62.5 45.5,61.7 C45.5,60.9 46.2,60.2 47,60.2 Z" />
+</vector>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RoundFileManager</string>
+    <string name="lan_transfer">LAN Transfer</string>
+    <string name="back">Back</string>
+    <string name="grant_access">Grant All Files Access</string>
+    <string name="fallback_notice">Limited mode: /sdcard/Download</string>
+    <string name="empty_folder">Empty Folder</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="details">Details</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm">Confirm</string>
+    <string name="delete_confirm_msg">Delete this item permanently?</string>
+    <string name="rename_hint">New name</string>
+    <string name="stop_server">Stop Server</string>
+    <string name="lan_server_running">Open in browser</string>
+    <string name="lan_upload_hint">Uploads save to Download</string>
+    <string name="no_wifi_ip">No Wi-Fi / LAN IP found</string>
+    <string name="install_apk_error">Cannot launch APK installer</string>
+    <string name="read_error">Cannot read file</string>
+    <string name="unsupported_file">Unsupported file type</string>
+</resources>

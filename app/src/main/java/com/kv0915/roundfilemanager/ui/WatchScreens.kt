@@ -1,6 +1,8 @@
 package com.kv0915.roundfilemanager.ui
 
+import android.app.Activity
 import android.graphics.Bitmap
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -39,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -89,6 +92,8 @@ private val ItemShape = RoundedCornerShape(26.dp)
 @Composable
 fun RoundFileManagerScreen(
     currentTitle: String,
+    currentPathKey: String,
+    entriesPathKey: String,
     canGoBack: Boolean,
     entries: List<FileEntry>,
     hasUsableAccess: Boolean,
@@ -113,6 +118,21 @@ fun RoundFileManagerScreen(
     var deleteConfirmEntry by remember { mutableStateOf<FileEntry?>(null) }
     var detailsEntry by remember { mutableStateOf<FileEntry?>(null) }
 
+    val listState = rememberLazyListState()
+    val scrollPositions = remember { mutableMapOf<String, Pair<Int, Int>>() }
+    var lastRestoredKey by remember { mutableStateOf("") }
+
+    val navigateIntoSavingScroll: (FileEntry) -> Unit = { entry ->
+        scrollPositions[currentPathKey] =
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        onNavigateInto(entry)
+    }
+
+    val navigateUpClearingScroll: () -> Unit = {
+        scrollPositions.remove(currentPathKey)
+        onNavigateUp()
+    }
+
     val canHandleBack = lanUrl != null ||
         textViewerEntry != null ||
         imageViewerState != null ||
@@ -131,7 +151,7 @@ fun RoundFileManagerScreen(
             textViewerEntry != null -> textViewerEntry = null
             imageViewerState != null -> imageViewerState = null
             lanUrl != null -> onStopLanServer()
-            canGoBack -> onNavigateUp()
+            canGoBack -> navigateUpClearingScroll()
         }
     }
 
@@ -175,12 +195,20 @@ fun RoundFileManagerScreen(
                 )
             }
     ) {
-        val listState = rememberLazyListState()
         val focusRequester = remember { FocusRequester() }
         val coroutineScope = rememberCoroutineScope()
 
-        LaunchedEffect(currentTitle) {
-            listState.scrollToItem(0)
+        LaunchedEffect(currentPathKey, entriesPathKey) {
+            if (entriesPathKey == currentPathKey && lastRestoredKey != currentPathKey) {
+                val saved = scrollPositions[currentPathKey]
+                if (saved != null) {
+                    val maxIndex = (entries.size).coerceAtLeast(0)
+                    listState.scrollToItem(saved.first.coerceIn(0, maxIndex), saved.second)
+                } else {
+                    listState.scrollToItem(0, 0)
+                }
+                lastRestoredKey = currentPathKey
+            }
             focusRequester.requestFocus()
         }
 
@@ -301,7 +329,7 @@ fun RoundFileManagerScreen(
                             .combinedClickable(
                                 onClick = {
                                     when {
-                                        entry.isDirectory -> onNavigateInto(entry)
+                                        entry.isDirectory -> navigateIntoSavingScroll(entry)
                                         FileUtils.isTextFile(entry.extension) -> textViewerEntry = entry
                                         FileUtils.isImageFile(entry.extension) -> {
                                             val idx = imageEntries.indexOfFirst {
@@ -361,7 +389,7 @@ fun RoundFileManagerScreen(
                     .background(PureBlack.copy(alpha = 0.88f), RoundedCornerShape(18.dp))
                     .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
                     .then(
-                        if (canGoBack) Modifier.clickable { onNavigateUp() } else Modifier
+                        if (canGoBack) Modifier.clickable { navigateUpClearingScroll() } else Modifier
                     )
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
@@ -951,6 +979,15 @@ private fun LanServerOverlay(
     url: String,
     onStop: () -> Unit
 ) {
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val window = (context as? Activity)?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier

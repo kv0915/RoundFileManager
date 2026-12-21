@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private var rootDir by mutableStateOf(FileUtils.getDownloadDir())
     private var currentDir by mutableStateOf(FileUtils.getDownloadDir())
     private var entries by mutableStateOf<List<FileEntry>>(emptyList())
+    private var entriesPathKey by mutableStateOf("")
     private var lanUrl by mutableStateOf<String?>(null)
 
     private var safStack by mutableStateOf<List<Pair<Uri, String>>>(emptyList())
@@ -86,8 +87,16 @@ class MainActivity : ComponentActivity() {
                 currentDir.name
             }
 
+            val currentPathKey = if (isSafMode) {
+                safStack.last().first.toString()
+            } else {
+                currentDir.canonicalPath
+            }
+
             RoundFileManagerScreen(
                 currentTitle = currentTitle,
+                currentPathKey = currentPathKey,
+                entriesPathKey = entriesPathKey,
                 canGoBack = canGoBack,
                 entries = entries,
                 hasUsableAccess = hasUsableAccess,
@@ -197,6 +206,7 @@ class MainActivity : ComponentActivity() {
     private fun loadCurrentEntriesAsync() {
         val safUri = safStack.lastOrNull()?.first
         val targetDir = currentDir
+        val pathKey = safUri?.toString() ?: targetDir.canonicalPath
         ioExecutor.execute {
             val loaded = if (safUri != null) {
                 FileUtils.listDocumentDirectory(this, safUri)
@@ -205,6 +215,7 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 entries = loaded
+                entriesPathKey = pathKey
             }
         }
     }
